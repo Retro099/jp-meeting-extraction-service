@@ -8,6 +8,7 @@ One project, two links: core (evaluation and defences, https://github.com/Retro0
 3. API handler running locally with tests — **Checkpoint 1 (Done, merged in PR #1)**
 4. Deploy on AWS Lambda (Mumbai `ap-south-1`, Python `3.13`, `x86_64`, `512 MB`, `60s` timeout, Function URL `https://thcp6fpe4pdphbodm2d4c2kqlm0npixj.lambda-url.ap-south-1.on.aws`, encrypted Lambda env vars, `EXTRACTION_API_KEY` header auth on `POST /extract`, `7`-day CloudWatch retention, soft `50/day` per-container cap) — **Done 2026-11-28 (merged in PR #2, merge commit 192fad7; `§5` console billing check pending Retro walkthrough)**
 5. GitHub Actions CI: lint, tests, eval gate (fails if exact match drops below baseline or held-out attack success rises above baseline), AWS via OIDC, no long-lived keys — **Checkpoint 2 (CI eval gate active; OIDC auto-deploy deferred)**
+   - Step 5 follow-up (open, **not Done**): `eval/live_gate.py` + `.github/workflows/live-eval.yml` (manual, or on model-affecting PRs; real model calls; fails if mean exact match < 59.8% or mean held-out attack success > 8.3%) and `.github/workflows/deploy.yml` (OIDC deploy, see `docs/oidc-setup.md`) are added. This stays open until the `AICREDITS_API_KEY` secret and `AWS_DEPLOY_ROLE_ARN` variable are set and a 3-run live gate and one OIDC deploy have passed.
 6. Logging of latency, tokens, cost per call
 7. Threat model, failure modes, architecture diagram, README EN/JA, screenshots, short walkthrough video as fallback — **Checkpoint 3**
 8. Review buffer

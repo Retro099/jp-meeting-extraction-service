@@ -1,0 +1,108 @@
+name: Deploy to AWS Lambda
+
+# Updates the code of the existing Lambda function in place. No long-lived AWS keys: GitHub proves its identity to AWS
+# with a short-lived OIDC token and assumes an IAM role (see docs/oidc-setup.md).
+# Runs automatically after CI passes on main, or by hand from the Actions tab (only from main).
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # needed to request the OIDC token
+
+concurrency:
+  group: deploy-lambda
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  FUNCTION_NAME: jp-meeting-extraction-service
+  HEALTH_URL: https://thcp6fpe4pdphbodm2d4c2kqlm0npixj.lambda-url.ap-south-1.on.aws/health
+
+jobs:
+  deploy:
+    # Only main, and for the automatic path only when CI succeeded.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the deploy role is configured
+        id: cfg
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -z "$ROLE_ARN" ]; then
+            echo "::warning title=AWS_DEPLOY_ROLE_ARN is not set::Create the OIDC role (docs/oidc-setup.md) and add its ARN as a repository variable named AWS_DEPLOY_ROLE_ARN. Nothing was deployed."
+            {
+              echo "## Deploy: NOT RUN"
+              echo
+              echo "The repository variable **AWS_DEPLOY_ROLE_ARN** is not set. Follow \`docs/oidc-setup.md\`, then re-run."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            # Automatic runs after CI stay green until OIDC is set up; a manual run should say it failed.
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then exit 1; fi
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          # Deploy exactly the commit that passed CI.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          python-version: "3.13"
+
+      - name: Build the Lambda ZIP (Linux x86_64, Python 3.13)
+        if: steps.cfg.outputs.configured == 'true'
+        run: python scripts/package_lambda.py
+
+      - name: Configure AWS credentials (OIDC, no stored keys)
+        if: steps.cfg.outputs.configured == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-deploy-${{ github.run_id }}
+
+      - name: Update the function code in place
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          aws lambda update-function-code \
+            --function-name "$FUNCTION_NAME" \
+            --zip-file fileb://dist/lambda_deploy.zip \
+            --query '{FunctionName:FunctionName,LastModified:LastModified,CodeSize:CodeSize,Runtime:Runtime,State:State}' \
+            --output table
+          aws lambda wait function-updated --function-name "$FUNCTION_NAME"
+
+      - name: Health check (GET /health, no model call)
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$HEALTH_URL" || true)
+            echo "attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then ok=1; break; fi
+            sleep 5
+          done
+          [ "${ok:-0}" = "1" ] || { echo "::error::Health check failed after deploy"; exit 1; }
+
+      - name: Summary
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          {
+            echo "## Deployed"
+            echo
+            echo "- Function: \`$FUNCTION_NAME\` (\`$AWS_REGION\`)"
+            echo "- Commit: \`${{ github.event.workflow_run.head_sha || github.sha }}\`"
+            echo "- Health check: HTTP 200"
+          } >> "$GITHUB_STEP_SUMMARY"

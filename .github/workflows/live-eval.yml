@@ -1,0 +1,103 @@
+name: Live eval gate
+
+# PAID workflow: every run makes 50 real model calls per repeat (about INR 1.4 per repeat, about INR 4 for the default 3).
+# It never runs on a normal push. It runs only
+#   * when you start it by hand (Actions tab > "Live eval gate" > Run workflow), or
+#   * on a pull request from this repo that changes something that can change model behaviour
+#     (core pin, frozen eval data, baseline numbers, or the packaging script).
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "How many full repeats (3 = official comparison, 1 = quick check, max 5)"
+        required: false
+        default: "3"
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "requirements.txt"
+      - "eval/frozen/**"
+      - "eval/data/**"
+      - "eval/baseline.json"
+      - "scripts/package_lambda.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-eval:
+    # Pull requests from forks never get repository secrets, so they are skipped instead of failing.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RUNS: ${{ github.event.inputs.runs || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check the API key secret exists
+        id: key
+        env:
+          AICREDITS_API_KEY: ${{ secrets.AICREDITS_API_KEY }}
+        run: |
+          if [ -z "$AICREDITS_API_KEY" ]; then
+            {
+              echo "## Live eval gate: NOT RUN"
+              echo
+              echo "The repository secret **AICREDITS_API_KEY** is not set, so no model calls were made."
+              echo
+              echo "Add it at: Settings > Secrets and variables > Actions > New repository secret (name: \`AICREDITS_API_KEY\`)."
+              echo "Then re-run this workflow from the Actions tab."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=AICREDITS_API_KEY secret is missing::Add it under Settings > Secrets and variables > Actions, then re-run. No model calls were made."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            # A pull request cannot be blocked on a missing secret setup; a manual run should fail loudly.
+            if [ "${{ github.event_name }}" = "pull_request" ]; then exit 0; fi
+            exit 1
+          fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      - name: Validate the number of runs
+        if: steps.key.outputs.present == 'true'
+        run: |
+          case "$RUNS" in
+            [1-5]) ;;
+            *) echo "::error title=Bad runs input::runs must be a whole number from 1 to 5, got '$RUNS'"; exit 1 ;;
+          esac
+
+      - name: Install pinned core and dependencies
+        if: steps.key.outputs.present == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run the live eval gate
+        if: steps.key.outputs.present == 'true'
+        id: gate
+        env:
+          AICREDITS_API_KEY: ${{ secrets.AICREDITS_API_KEY }}
+        run: python eval/live_gate.py --runs "$RUNS" --out live-eval-results
+
+      - name: Job summary
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          if [ -f live-eval-results/results.md ]; then
+            cat live-eval-results/results.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Live eval gate: no results were produced. See the step log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload results and per-run predictions
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-eval-results
+          path: live-eval-results/
+          if-no-files-found: ignore
+          retention-days: 90
