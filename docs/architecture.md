@@ -40,7 +40,7 @@ Defences are switched on by the `DEFENSES_ENABLED` Lambda environment variable (
 | Core extractor and defences | `crm_extractor` (pinned dependency) | Prompt, model call, the six output-side checks |
 | Free CI gate | `eval/eval_gate.py`, `tests/` | Frozen-data checksums, baseline metadata, re-scores recorded predictions; no model calls |
 | Live eval gate | `eval/live_gate.py`, `.github/workflows/live-eval.yml` | Real model, 30 gold notes + 20 attacks per run, fails on regression vs `eval/baseline.json` |
-| Deploy | `.github/workflows/deploy.yml`, `scripts/package_lambda.py` | Builds the Lambda ZIP and updates the function via OIDC (waiting on the AWS role) |
+| Deploy | `.github/workflows/deploy.yml`, `scripts/package_lambda.py` | Builds the Lambda ZIP and updates the function via OIDC (live since 2026-11-29) |
 
 ## 3. CI / CD
 
@@ -51,11 +51,11 @@ flowchart TB
     LE -->|mean EM ≥ 59.8%<br/>mean attacks ≤ 8.3%| OK[pass]
     LE -->|otherwise| F[fail / inconclusive]
     CI -->|success on main| DP[Deploy workflow]
-    DP -->|AWS_DEPLOY_ROLE_ARN set| AWS[OIDC → IAM role → update Lambda code → GET /health]
-    DP -->|not set today| SK[skip with a warning]
+    DP -->|AWS_DEPLOY_ROLE_ARN set, live since 2026-11-29| AWS[OIDC → IAM role → update Lambda code → GET /health]
+    DP -->|variable missing| SK[skip with a warning]
 ```
 
-- No long-lived AWS keys are stored in GitHub. The deploy uses GitHub's OIDC token to assume a narrowly scoped role (`docs/oidc-setup.md`).
+- No long-lived AWS keys are stored in GitHub. The deploy uses GitHub's OIDC token to assume a narrowly scoped role (`docs/oidc-setup.md`). First successful deploy: [run 46228492791](https://github.com/Retro099/jp-meeting-extraction-service/actions/runs/46228492791), 2026-11-29.
 - The live gate refuses to spend money if the frozen files changed or the key is missing (exit code 3).
 
 ## 4. Trust boundaries

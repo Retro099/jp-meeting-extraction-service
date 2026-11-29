@@ -49,7 +49,7 @@ anything not implemented is listed as **not covered**.
 | ID | Threat | In place | Not covered |
 |---|---|---|---|
 | E-01 | Code execution through input | Only `json.loads`; no `eval`, `exec`, `pickle` or YAML | — |
-| E-02 | CI/CD taking over the AWS account | No stored AWS keys; deploy uses OIDC with a role limited to updating this one function (`docs/oidc-setup.md`); deploy only from `main` | The role is not created yet; until then nothing deploys from CI |
+| E-02 | CI/CD taking over the AWS account | No stored AWS keys; deploy uses OIDC with a role limited to updating this one function (`docs/oidc-setup.md`); deploy only from `main` | Role live since 2026-11-29. The trust policy also lists the plain-name subject next to the immutable ID subject; removing it is an open hardening step. The role can read the function's environment variables (see `docs/oidc-setup.md` §3) |
 
 ## 3. How the defences are checked
 
