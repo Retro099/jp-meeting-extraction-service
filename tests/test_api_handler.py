@@ -148,7 +148,9 @@ def test_handle_extract_upstream_failure_returns_502():
     assert res["statusCode"] == 502
     body = json.loads(res["body"])
     assert body["ok"] is False
-    assert "upstream timeout" in body["error"]
+    assert "upstream timeout" not in body["error"]  # step 8: provider/exception text is never returned
+    assert body["error"].startswith("The extraction call to the model provider failed")
+    assert body["error_class"] and body["request_id"] == res["headers"]["X-Request-Id"]
 
 
 def test_local_http_server_roundtrip():

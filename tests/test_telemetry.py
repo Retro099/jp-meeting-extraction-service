@@ -182,3 +182,33 @@ def test_price_matches_live_gate_and_core_eval():
 
     assert live_gate.PRICE_IN_INR == telemetry.PRICE_IN_INR_PER_TOKEN
     assert live_gate.PRICE_OUT_INR == telemetry.PRICE_OUT_INR_PER_TOKEN
+
+
+@pytest.mark.parametrize("extractor,message", [
+    (failing_extractor, "The extraction call to the model provider failed. Please try again later."),
+    (raising_extractor, "The extraction call to the model provider failed. Please try again later."),
+    (blocked_extractor, "The model output was blocked by a security check."),
+])
+def test_error_responses_never_echo_provider_text(capsys, extractor, message):
+    res = _post(extractor_fn=extractor)
+    body = json.loads(res["body"])
+    assert res["statusCode"] == 502 and body["error"] == message
+    assert SECRET_NOTE_MARKER not in res["body"] and "402" not in res["body"] and "canary" not in body["error"]
+    assert body["request_id"] == res["headers"]["X-Request-Id"]
+
+
+def test_config_errors_are_generic(monkeypatch, capsys):
+    import jp_extraction_service.handler as h
+
+    def broken_import():
+        raise ImportError(f"No module named crm_extractor at /secret/path/{SECRET_NOTE_MARKER}")
+
+    monkeypatch.setattr(h, "_get_default_extractor", broken_import)
+    res = h.handle_extract({"note": NOTE})
+    body = json.loads(res["body"])
+    assert res["statusCode"] == 500 and body["error"] == "Service configuration error." and body["error_class"] == "ImportError"
+    assert "/secret/path" not in res["body"]
+
+    monkeypatch.delenv("AICREDITS_API_KEY", raising=False)
+    res = h.handle_extract({"note": NOTE}, extractor_fn=ok_extractor)
+    assert res["statusCode"] == 500 and json.loads(res["body"])["error"] == "AICREDITS_API_KEY is not configured"
