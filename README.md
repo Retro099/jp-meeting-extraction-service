@@ -139,7 +139,7 @@ The live endpoint is `https://thcp6fpe4pdphbodm2d4c2kqlm0npixj.lambda-url.ap-sou
 
 ```bash
 curl https://thcp6fpe4pdphbodm2d4c2kqlm0npixj.lambda-url.ap-south-1.on.aws/health
-# {"status": "ok", "version": "0.0.1", "defenses_enabled": true}
+# {"status": "ok", "version": "1.0.0", "defenses_enabled": true}
 ```
 
 ### Run locally

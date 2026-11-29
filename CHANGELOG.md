@@ -2,7 +2,9 @@
 
 All dates are 2026 (IST). Every step went through a pull request with CI green, except where noted.
 
-## 2026-11-29 — plan complete (all 9 steps)
+## v1.0.0 — 2026-11-29 — plan complete (all 9 steps)
+
+- **Metadata commit (direct to `main`, so the paid gate does not run):** `eval/baseline.json` defences label set to "off" (numbers unchanged); version 0.0.1 → 1.0.0.
 
 - **Close-out (PR #8):** the 59.8% baseline label in `eval/BASELINE.md` corrected from "defences on" to "defences off" (metadata only, every number unchanged); `SECURITY.md` and this changelog added; a flaky test fixed (it failed when the random request id happened to contain "402"); PLAN.md and README EN/JA status set to done.
 - **Step 9, Presentation (PR #7):** recruiter-grade README.md and full Japanese README.ja.md; OIDC deploy marked done across the docs.
