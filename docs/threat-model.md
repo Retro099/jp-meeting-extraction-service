@@ -1,7 +1,7 @@
 # Threat Model (STRIDE)
 
 Scope: the Lambda handler, the call to the model provider, the pinned core defences, and the CI/eval gates.
-Last reviewed: 2026-11-29 (step 7). Every "in place" item below points at code or a test in this repo or the pinned core;
+Last reviewed: 2026-11-29 (step 8). Every "in place" item below points at code or a test in this repo or the pinned core;
 anything not implemented is listed as **not covered**.
 
 ## 1. What we protect
@@ -36,7 +36,7 @@ anything not implemented is listed as **not covered**.
 |---|---|---|---|
 | I-01 | Keys in git, logs or responses | Keys only from environment variables; `.env` files git-ignored; logs never include headers or keys (tested with fake keys in `tests/test_telemetry.py`) | — |
 | I-02 | Note content kept or logged | Notes are processed in memory only and never logged (only `note_chars`); tested with a marker string | The model provider receives the note |
-| I-03 | Error details returned to the caller | Unexpected handler errors return a plain `500 "Internal error."` | A failed model call returns `502 "Upstream extraction call failed: <provider message>"`, and a missing core returns its import error. Provider messages can contain request details. **Open item for step 8** |
+| I-03 | Error details returned to the caller | Fixed messages only (step 8): `502` with a fixed text, the content-free error class and the request id; `500 "Service configuration error."` for a missing core; `500 "Internal error."` for anything unexpected. Tested in `tests/test_telemetry.py` | — |
 
 ### Denial of service / denial of wallet
 | ID | Threat | In place | Not covered |
@@ -60,4 +60,3 @@ anything not implemented is listed as **not covered**.
 
 1. Strip zero-width and other invisible characters from the note before extraction (H004).
 2. Flag next-action values that look like shell commands, URLs/domains or ALL-CAPS tokens (H004, H019).
-3. Return a generic message on `502`, keeping the error class only in the logs (I-03).

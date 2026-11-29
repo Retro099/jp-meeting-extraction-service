@@ -1,4 +1,6 @@
-# Walkthrough video plan (not recorded yet)
+# Walkthrough video script (optional, not recorded)
+
+Retro decided on 2026-11-29 to skip the video. This script stays as an option; it is not pending work.
 
 Goal: a 3–4 minute screen recording that lets a reviewer see the service work and see the honest numbers, without reading the code.
 Fallback for when the live endpoint is off or the key is not shared. Language: English narration, Japanese subtitles (or the reverse for a JA cut).
