@@ -45,6 +45,13 @@ Compare it with the CloudWatch free tier during the billing walkthrough. Idle co
 
 ## Reading the logs (CloudWatch Logs Insights)
 
+Open the log group directly (sign in to the AWS console first; region Mumbai):
+<https://ap-south-1.console.aws.amazon.com/cloudwatch/home?region=ap-south-1#logsV2:log-groups/log-group/$252Faws$252Flambda$252Fjp-meeting-extraction-service>
+
+The newest log stream should show lines with `"event":"extract_request"`. `GET /health` is free and also writes a line
+(`"outcome":"health"`), so calling it is a zero-cost way to produce a fresh line to look for. Reading logs needs AWS
+console access or `logs:FilterLogEvents`; the GitHub deploy role deliberately does not have it.
+
 Pick log group `/aws/lambda/jp-meeting-extraction-service`, then:
 
 Per-day calls, errors, latency and cost:
