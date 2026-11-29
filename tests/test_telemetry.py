@@ -193,7 +193,8 @@ def test_error_responses_never_echo_provider_text(capsys, extractor, message):
     res = _post(extractor_fn=extractor)
     body = json.loads(res["body"])
     assert res["statusCode"] == 502 and body["error"] == message
-    assert SECRET_NOTE_MARKER not in res["body"] and "402" not in res["body"] and "canary" not in body["error"]
+    # "402" is checked in the error text only: the random request_id in the body can contain "402" by chance.
+    assert SECRET_NOTE_MARKER not in res["body"] and "402" not in body["error"] and "canary" not in body["error"]
     assert body["request_id"] == res["headers"]["X-Request-Id"]
 
 

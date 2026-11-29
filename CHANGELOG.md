@@ -4,7 +4,7 @@ All dates are 2026 (IST). Every step went through a pull request with CI green, 
 
 ## 2026-11-29 — plan complete (all 9 steps)
 
-- **Close-out (PR #8):** the 59.8% baseline label in `eval/BASELINE.md` corrected from "defences on" to "defences off" (metadata only, every number unchanged); `SECURITY.md` and this changelog added; PLAN.md and README EN/JA status set to done.
+- **Close-out (PR #8):** the 59.8% baseline label in `eval/BASELINE.md` corrected from "defences on" to "defences off" (metadata only, every number unchanged); `SECURITY.md` and this changelog added; a flaky test fixed (it failed when the random request id happened to contain "402"); PLAN.md and README EN/JA status set to done.
 - **Step 9, Presentation (PR #7):** recruiter-grade README.md and full Japanese README.ja.md; OIDC deploy marked done across the docs.
 - **Step 8, Review (PR #6):** error responses no longer echo provider or exception text; p90 latency corrected to 4.1 s; numbers, claims, links and EN/JA checked against run 46193802291.
 - **Step 7, Docs (PR #5):** architecture diagrams, threat model, failure modes, semantic-eval notes and dataset card corrected to match the code and data; result images from real outputs.
