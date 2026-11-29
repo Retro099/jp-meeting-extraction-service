@@ -235,7 +235,7 @@ def _handle(
         if method == "GET" and path.rstrip("/") in {"", "/health", "/healthz"}:
             defenses = _default_defenses_enabled()
             log.set(defenses_enabled=defenses)
-            return _response(200, {"status": "ok", "version": "0.0.1", "defenses_enabled": defenses}), telemetry.HEALTH, None
+            return _response(200, {"status": "ok", "version": "1.0.0", "defenses_enabled": defenses}), telemetry.HEALTH, None
         if method not in {"POST"}:
             return _response(405, {"ok": False, "error": f"Method {method} not allowed."}), telemetry.METHOD_NOT_ALLOWED, None
 

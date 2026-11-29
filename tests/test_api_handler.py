@@ -94,7 +94,7 @@ def test_handle_extract_health_check():
     assert res["statusCode"] == 200
     body = json.loads(res["body"])
     assert body["status"] == "ok"
-    assert body["version"] == "0.0.1"
+    assert body["version"] == "1.0.0"
 
 
 def test_handle_extract_rejects_empty_or_missing_note():
