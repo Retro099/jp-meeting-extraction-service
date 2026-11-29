@@ -133,12 +133,15 @@ curl -X POST http://127.0.0.1:8000/extract \
     "リスク": "未検出"
   },
   "meta": {
+    "request_id": "c0a8f2e4-1b7d-4e55-9a51-3f2d6f0b9e11",
     "defenses_enabled": true,
+    "model": "qwen/qwen-2.5-72b-instruct",
     "latency_s": 0.42,
+    "model_latency_ms": 420,
     "prompt_tokens": 180,
     "completion_tokens": 45,
-    "estimated_cost_usd": 0.000126,
-    "estimated_cost_inr": 0.0107
+    "total_tokens": 225,
+    "estimated_cost_inr": 0.008251
   }
 }
 ```
