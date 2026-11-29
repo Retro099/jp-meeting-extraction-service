@@ -6,9 +6,10 @@
     "notes": 30,
     "fields": 150,
     "fields_per_note": 5,
-    "defences": "on",
+    "defences": "off",
     "runs": 3,
     "source": "core eval v2, 2026-10-27",
+    "label_note": "defences label corrected from on to off on 2026-11-29; core eval_v2.py runs exact match with defenses=False; numbers unchanged",
     "is_official": true
   },
   "agent": {
