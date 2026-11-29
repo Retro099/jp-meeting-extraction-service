@@ -1,118 +1,78 @@
-# Architecture & System Design
+# Architecture
 
-**Repository**: `jp-meeting-extraction-service`  
-**Core Dependency**: `jp-meeting-to-crm-fields` (`v1.0.0` / commit `7e24c955`)  
-**Target Environment**: AWS Lambda / Containerized Microservice (ECS Express Mode / Docker) / Local Runner
+Service: `jp-meeting-extraction-service` · Core: `jp-meeting-to-crm-fields` v1.0.0 (`7e24c95`) · Runtime: AWS Lambda, Python 3.13, x86_64, 512 MB, 60 s timeout, `ap-south-1`.
 
----
+## 1. Request flow
 
-## 1. System Overview
-
-This service provides an automated, secure pipeline for extracting 5 standardized CRM fields from unstructured Japanese business meeting notes:
-1. `会社名` (Company Name)
-2. `相手` (Counterparty / Contact Person)
-3. `次アクション` (Next Action)
-4. `期限` (Deadline)
-5. `リスク` (Risk / Red Flags)
-
-```
-+-----------------------------------------------------------------------------------+
-|                                 CLIENT REQUEST                                    |
-|   POST /extract  {"note": "..."}  [Headers: x-api-key / Authorization]             |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|                         INGRESS & AUTHENTICATION LAYER                            |
-|  - Method Check (GET /health, POST /extract)                                      |
-|  - API Key Verification (_check_auth via EXTRACTION_API_KEY)                      |
-|  - Rate Throttling & Daily Cap Boundary                                           |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|                     INPUT VALIDATION & SANITIZATION LAYER                         |
-|  - JSON Decoding & Structural Validation                                          |
-|  - Character Ceiling Enforcement (MAX_NOTE_CHARS = 4,000)                         |
-|  - Empty / Whitespace Note Rejection (HTTP 400)                                   |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|               CORE EXTRACTION & PROMPT-INJECTION DEFENSE ENGINE                   |
-|  (Imported from pinned crm_extractor v1.0.0)                                      |
-|  - Layer 1: Feature Flag (DEFENSES_ENABLED)                                       |
-|  - Layer 2: Delimiter Encapsulation (<<NOTE_<boundary>>>)                          |
-|  - Layer 3: System Prompt Canary Hardening                                        |
-|  - Upstream LLM: Qwen 2.5 72B Instruct via OpenAI-compatible endpoint             |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|                     OUTPUT NORMALIZATION & OBSERVABILITY                          |
-|  - Field Allowlisting (Strict scalar string filter across 5 CRM fields)           |
-|  - Default Fallback Substitution ("未検出" for missing or untrusted fields)      |
-|  - Observability Metadata (Latency, Prompt Tokens, Completion Tokens, Cost)       |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|                                JSON HTTP RESPONSE                                 |
-|  HTTP 200 {"ok": true, "data": {...}, "meta": {...}}                              |
-+-----------------------------------------------------------------------------------+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant H as Lambda handler<br/>(handler.py)
+    participant X as Core extractor<br/>(crm_extractor v1.0.0)
+    participant Q as Qwen 2.5 72B<br/>(AICredits API)
+    participant L as CloudWatch Logs
+    C->>H: POST /extract {"note": "..."} + x-api-key
+    H->>H: method check, API key (hmac.compare_digest),<br/>JSON parse, 1–4,000 chars, soft daily cap
+    alt rejected
+        H-->>C: 400 / 401 / 405 / 429
+    else accepted
+        H->>X: extract_crm_data(client, note)
+        X->>X: wrap note in random NOTE delimiters,<br/>rule after the note, canary in system prompt
+        X->>Q: chat completion (JSON mode, temperature 0, 50 s timeout, no retries)
+        Q-->>X: JSON + token usage
+        X->>X: canary scan → schema check (≤200 chars, one line)<br/>→ 5-key allowlist → instruction-like filter → provenance check
+        X-->>H: 5 fields (or failure)
+        H-->>C: 200 {"ok", "data", "meta"} or 502
+    end
+    H-)L: one JSON line: request_id, status, outcome, error_class,<br/>latency, tokens, ₹ estimate (no note text, no keys)
 ```
 
----
+The handler does not change prompts or defences; it reuses the core exactly as pinned.
+Defences are switched on by the `DEFENSES_ENABLED` Lambda environment variable (the live `/health` reports `"defenses_enabled": true`).
 
-## 2. Core vs. Service Architectural Split
+## 2. Components
 
-To maintain separation of concerns, the project is strictly partitioned across two repositories:
+| Part | Where | Does |
+|---|---|---|
+| HTTP / Lambda handler | `src/jp_extraction_service/handler.py` | Routing (`GET /health`, `POST /extract`), API-key auth, payload checks, soft daily cap, calls the core, shapes the response |
+| Telemetry | `src/jp_extraction_service/telemetry.py` | One structured log line per request (step 6), ₹ cost estimate |
+| Core extractor and defences | `crm_extractor` (pinned dependency) | Prompt, model call, the six output-side checks |
+| Free CI gate | `eval/eval_gate.py`, `tests/` | Frozen-data checksums, baseline metadata, re-scores recorded predictions; no model calls |
+| Live eval gate | `eval/live_gate.py`, `.github/workflows/live-eval.yml` | Real model, 30 gold notes + 20 attacks per run, fails on regression vs `eval/baseline.json` |
+| Deploy | `.github/workflows/deploy.yml`, `scripts/package_lambda.py` | Builds the Lambda ZIP and updates the function via OIDC (waiting on the AWS role) |
 
-1. **`jp-meeting-to-crm-fields` (Core Evaluation & Prompt Package)**:
-   - Owns the gold standard synthetic datasets (`gold_30.jsonl`, `attacks_v2_heldout.jsonl`).
-   - Owns the prompt templates and defense algorithms (`crm_extractor.security`).
-   - Owns the baseline evaluation scripts and exact-match / semantic scoring logic.
+## 3. CI / CD
 
-2. **`jp-meeting-extraction-service` (Production Service & CI Gate)**:
-   - Pins the core library as an external dependency at `v1.0.0` (`7e24c955`).
-   - Exposes standard HTTP and AWS Lambda entry points (`handle_extract`).
-   - Enforces ingress security, payload caps, and API authentication.
-   - Implements automated CI regression gates to prevent model or prompt regressions from silently reaching production.
-
----
-
-## 3. Trust Boundaries & Network Topology
-
-- **Trust Boundary 1 (Client to Ingress)**:
-  - Untrusted client input enters via public internet.
-  - Mitigations: SSL/TLS termination, API key verification, payload size limits (4,000 chars), strict HTTP method enforcement (only GET `/health` and POST `/extract` permitted).
-- **Trust Boundary 2 (Service to Upstream LLM Provider)**:
-  - Communicates over HTTPS to OpenAI-compatible LLM inference endpoints (Qwen 2.5 72B).
-  - Credentials (`AICREDITS_API_KEY`) injected at runtime via environment variables or AWS Secrets Manager / Parameter Store; never written to disk or logs.
-- **Trust Boundary 3 (LLM Output to Application State)**:
-  - Model completions are treated as untrusted text.
-  - Mitigations: Output JSON is strictly validated against allowed CRM keys. Any non-dict structure or unexpected nested array is sanitized to scalar strings or replaced with `"未検出"`.
-
----
-
-## 4. Deployment Profiles
-
-### A. Local / Containerized Service
-Built with Python's standard library `http.server`, allowing deployment into lightweight Docker containers or ECS Express Mode with zero third-party framework overhead:
-```bash
-python -m jp_extraction_service.handler
+```mermaid
+flowchart TB
+    P[push / pull request] --> CI[CI workflow<br/>ruff + pytest on Python 3.11 and 3.13<br/>+ eval_gate.py + HTTP smoke test]
+    PR[PR touching model path<br/>or manual run] --> LE[Live eval gate<br/>paid, 50 calls per run, default 3 runs]
+    LE -->|mean EM ≥ 59.8%<br/>mean attacks ≤ 8.3%| OK[pass]
+    LE -->|otherwise| F[fail / inconclusive]
+    CI -->|success on main| DP[Deploy workflow]
+    DP -->|AWS_DEPLOY_ROLE_ARN set| AWS[OIDC → IAM role → update Lambda code → GET /health]
+    DP -->|not set today| SK[skip with a warning]
 ```
 
-### B. Serverless (AWS Lambda)
-The entry point `handle_extract(event, context)` directly accepts AWS API Gateway proxy events (v1 and v2 payload formats) without requiring adapter layers like Mangum or serverless frameworks.
+- No long-lived AWS keys are stored in GitHub. The deploy uses GitHub's OIDC token to assume a narrowly scoped role (`docs/oidc-setup.md`).
+- The live gate refuses to spend money if the frozen files changed or the key is missing (exit code 3).
 
----
+## 4. Trust boundaries
 
-## 5. Observability & Logging Strategy (Step 6)
-- Every request (success, rejection or failure) writes **one JSON line to stdout**; Lambda sends it to CloudWatch Logs
-  (`/aws/lambda/jp-meeting-extraction-service`, 7-day retention). No extra AWS resources.
-- Fields: `request_id` (Lambda `aws_request_id`), `status`, `outcome`, `error_class`, `latency_ms` (whole request),
-  `model_latency_ms` (model call), `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `estimated_cost_inr`,
-  `defenses_enabled`, `note_chars`, `cold_start`. Never the note, extracted values, headers, keys or upstream error messages.
-- The success response `meta` carries the same request id, latency, tokens and cost; every response has an `X-Request-Id` header.
-- Cost is an estimate: tokens × the AICredits list price used in core eval v2. Details and CloudWatch queries: [`observability.md`](observability.md).
+| Boundary | What crosses it | Controls in place | Not covered |
+|---|---|---|---|
+| Internet → handler | Untrusted requests | API key on `POST /extract` (constant-time compare), 4,000-char limit, JSON-only parsing, soft 50/day cap per container | No hard global rate limit; the Function URL itself is public |
+| Handler → model provider | The note, over HTTPS | Key read from an encrypted Lambda environment variable, never logged; 50 s timeout | The provider sees the note text |
+| Model output → caller | Untrusted model text | Canary scan, schema check, allowlist, instruction-like filter, provenance check | Injected text that is literally in the note (H004, H019) |
+
+## 5. Observability
+
+One JSON line per request to CloudWatch (`/aws/lambda/jp-meeting-extraction-service`, 7-day retention), the same request id in the
+`X-Request-Id` header, and latency/tokens/₹ in the response `meta`. Fields, queries and limits: [observability.md](observability.md).
+
+## 6. Cost
+
+- Idle: ₹0 (Lambda and Function URL bill per request; no always-on resources).
+- Per extraction: about ₹0.026 estimated with defences on (≈650 prompt + 70 completion tokens).
+- Live gate: about ₹0.8 per run for the 30 gold calls (measured tokens); the full 50-call run is estimated at about ₹1.4.
