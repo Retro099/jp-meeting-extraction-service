@@ -15,7 +15,7 @@ Built by Prithivi Raj Mohanta ([@Retro099](https://github.com/Retro099)). It is 
 
 | | |
 |---|---|
-| **Status** | Live on AWS Lambda (Mumbai, `ap-south-1`). Deployed by GitHub Actions on 2026-11-29 ([run 46228492791](https://github.com/Retro099/jp-meeting-extraction-service/actions/runs/46228492791)); `GET /health` returns `ok` with defences on |
+| **Status** | **Complete (2026-11-29)**: all 9 plan steps done. Live on AWS Lambda (Mumbai, `ap-south-1`). Deployed by GitHub Actions on 2026-11-29 ([run 46228492791](https://github.com/Retro099/jp-meeting-extraction-service/actions/runs/46228492791)); `GET /health` returns `ok` with defences on |
 | **Accuracy** | **60.2%** strict exact match over 150 fields (mean of 3 runs; official baseline 59.8%). Contact **100%**, company **96%**, deadline **82%** |
 | **Security** | Prompt-injection success **8.3%** on 20 held-out attacks (30% with defences off). API-key auth, no note text or keys in logs, generic error responses |
 | **Latency and cost** | Model call p90 **4.1 s**, median 2.4 s. About **₹0.026 per note** (estimated). **₹0 when idle** |
@@ -206,6 +206,9 @@ Live endpoint check: health is open, extraction without a key is refused.
 | 6. Per-request logging of latency, tokens, cost | Done (PR #4). Deployed to Lambda on 2026-11-29 |
 | 7. Docs EN/JA, diagrams, threat model, failure modes | Done (PR #5). Walkthrough video: optional, not recorded ([script](docs/video-plan.md)) |
 | 8. Review of numbers, claims, links, EN/JA; generic error responses | Done (PR #6) |
+| 9. Presentation: README EN/JA, repo metadata, changelog | Done (PR #7, PR #8) |
+
+All 9 steps are done. The roadmap above is new work, kept separate from this plan. Details: [PLAN.md](PLAN.md), [CHANGELOG.md](CHANGELOG.md).
 
 ## Documents
 
@@ -217,6 +220,7 @@ Live endpoint check: health is open, extraction without a key is refused.
 | [docs/observability.md](docs/observability.md) | Log fields, CloudWatch queries, cost of logging |
 | [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | Field-by-field errors and the two attacks, from the live run |
 | [docs/oidc-setup.md](docs/oidc-setup.md) | Keyless GitHub → AWS deploy: setup and common errors |
+| [SECURITY.md](SECURITY.md) | How to report a security problem; where the threat model lives |
 | [eval/BASELINE.md](eval/BASELINE.md), [eval/DATASET_CARD.md](eval/DATASET_CARD.md), [eval/SEMANTIC_EVALUATION.md](eval/SEMANTIC_EVALUATION.md) | Baseline numbers, dataset, why strict match under-counts free-text fields |
 
 ## Known limitations

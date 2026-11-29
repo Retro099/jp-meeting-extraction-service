@@ -15,7 +15,7 @@ AWS Lambda 上で動作しています。変更のたびに、凍結・チェッ
 
 | | |
 |---|---|
-| **稼働状況** | AWS Lambda（ムンバイ `ap-south-1`）で稼働中。2026-11-29 に GitHub Actions からデプロイ済み（[run 46228492791](https://github.com/Retro099/jp-meeting-extraction-service/actions/runs/46228492791)）。`GET /health` は防御オンの状態で `ok` を返します |
+| **稼働状況** | **完成（2026-11-29）**。計画の 9 ステップはすべて完了しています。AWS Lambda（ムンバイ `ap-south-1`）で稼働中。2026-11-29 に GitHub Actions からデプロイ済み（[run 46228492791](https://github.com/Retro099/jp-meeting-extraction-service/actions/runs/46228492791)）。`GET /health` は防御オンの状態で `ok` を返します |
 | **精度** | 150 項目の完全一致率 **60.2%**（3 回平均。公式ベースラインは 59.8%）。相手 **100%**、会社名 **96%**、期限 **82%** |
 | **セキュリティ** | 評価専用の攻撃 20 件に対するプロンプトインジェクション成功率 **8.3%**（防御オフでは 30%）。API キー認証、ログにメモ本文やキーを残さない設計、エラー応答は定型文のみ |
 | **レイテンシとコスト** | モデル呼び出しの p90 は **4.1 秒**（中央値 2.4 秒）。1 件あたり約 **₹0.026**（推定）。待機中のコストは **₹0** |
@@ -206,6 +206,9 @@ curl -X POST http://127.0.0.1:8000/extract -H "Content-Type: application/json" \
 | 6. リクエストごとのレイテンシ・トークン数・コストの記録 | 完了（PR #4）。2026-11-29 に Lambda へデプロイ済み |
 | 7. 日英ドキュメント、図、脅威モデル、障害モード | 完了（PR #5）。紹介動画は任意で、未収録です（[台本](docs/video-plan.md)） |
 | 8. 数値・記載内容・リンク・日英版の見直し、定型のエラー応答 | 完了（PR #6） |
+| 9. 公開用の仕上げ: 日英 README、リポジトリ情報、変更履歴 | 完了（PR #7、PR #8） |
+
+9 ステップはすべて完了しています。上の「今後の予定」は、この計画とは別の新しい作業です。詳細は [PLAN.md](PLAN.md)、[CHANGELOG.md](CHANGELOG.md) をご覧ください。
 
 ## ドキュメント（英語）
 
@@ -217,6 +220,7 @@ curl -X POST http://127.0.0.1:8000/extract -H "Content-Type: application/json" \
 | [docs/observability.md](docs/observability.md) | ログ項目、CloudWatch のクエリ、ログのコスト |
 | [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | ライブ実行での項目別の誤りと 2 件の攻撃 |
 | [docs/oidc-setup.md](docs/oidc-setup.md) | キーを使わない GitHub → AWS デプロイの設定とよくあるエラー |
+| [SECURITY.md](SECURITY.md) | セキュリティ上の問題の報告方法、脅威モデルの場所 |
 | [eval/BASELINE.md](eval/BASELINE.md)、[eval/DATASET_CARD.md](eval/DATASET_CARD.md)、[eval/SEMANTIC_EVALUATION.md](eval/SEMANTIC_EVALUATION.md) | ベースラインの数値、データセット、完全一致が自由記述の項目を過小評価する理由 |
 
 ## 既知の制約
