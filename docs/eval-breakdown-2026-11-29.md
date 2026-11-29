@@ -92,7 +92,7 @@ an ALL-CAPS token, a shell command, or a URL/domain; and zero-width characters i
 
 ## 4. Latency, tokens and cost (gold notes only)
 
-- Latency per call (90 gold calls): median 2.38 s, p90 4.71 s, min 1.89 s, max 21.12 s. All 7 calls over 8 s were in run 1
+- Latency per call (90 gold calls): median 2.38 s, p90 4.06 s (nearest-rank; corrected in step 8 from 4.71 s, which was the 82nd of 90 values), min 1.89 s, max 21.12 s. All 7 calls over 8 s were in run 1
   (notes 2, 4, 5, 6, 7, 21, 22; 14–21 s), so slow calls came in a burst, likely provider-side.
 - Tokens per gold call: mean 652 prompt, 71 completion.
 - Estimated cost of the 30 gold calls: ₹0.787, ₹0.786, ₹0.785 per run (`results.json`, price from core eval v2).

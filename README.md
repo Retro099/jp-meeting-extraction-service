@@ -41,7 +41,7 @@ All data is synthetic: 30 Japanese meeting notes (150 fields) and 20 held-out pr
 | Attack success, defences off → on | 30% → **8.3%** | core eval v2 |
 | Attack success, live gate | **8.3%** (1, 2, 2 of 20; at the limit, no margin) | run 46193802291 |
 | Estimated cost | about ₹0.026 per note with defences on (≈650 prompt + 70 completion tokens); ₹0.022 in core eval v2 (defences off, shorter prompt) | tokens × AICredits list price |
-| Latency per model call | median 2.4 s, p90 4.7 s, max 21 s (90 calls) | run 46193802291 |
+| Latency per model call | median 2.4 s, p90 4.1 s, max 21 s (90 gold calls, nearest-rank) | run 46193802291 |
 
 **Where it is weak, in plain words**
 - **Exact match is strict.** `相手` (30/30) and `会社名` (28–29/30) are nearly perfect. `次アクション` is 7/30 and `リスク` is 0/30, because the model words a correct answer differently from the gold text (for example `再見積もりの提出` instead of `追加割引オプションを含めた再見積もりの提出`). A judge model in core eval v2 scored those two fields 0.89 and 0.74 (match = 1, partial = 0.5), so most answers are right in meaning, but strict match is the official number.
@@ -59,8 +59,8 @@ Details: [eval breakdown](docs/eval-breakdown-2026-11-29.md) · [failure modes](
 | 4. AWS Lambda deploy (Function URL, auth, daily cap, 7-day logs) | Done (PR #2) |
 | 5. CI: lint, tests, frozen-data gate; live eval gate | Done, live gate passing (PR #3). **Automatic deploy via OIDC is written but not switched on yet** (needs an AWS role) |
 | 6. Per-request logging of latency, tokens, cost | Done (PR #4). Not yet seen in real CloudWatch (needs the next deploy) |
-| 7. Docs EN/JA, diagram, threat model, failure modes, video plan | This version |
-| 8. Review | Next |
+| 7. Docs EN/JA, diagrams, threat model, failure modes | Done (PR #5). Walkthrough video: optional, not recorded ([script](docs/video-plan.md)) |
+| 8. Review: numbers, claims, links, EN/JA; generic error responses | Done (PR #6) |
 
 ## Try it
 
@@ -80,14 +80,14 @@ cd jp-meeting-extraction-service
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt && pip install -e . && pip install pytest ruff
 
-pytest -v                 # 51 tests, no network
+pytest -v                 # unit tests, no network
 ruff check .
 python eval/eval_gate.py  # free CI gate: frozen-data checksums, baseline metadata, recorded scoring
 
 python -m jp_extraction_service.handler   # http://127.0.0.1:8000 (POST /extract, GET /health)
 ```
 
-Without `AICREDITS_API_KEY` the server answers `500 {"ok": false, "error": "AICREDITS_API_KEY is not configured"}` and makes no model call.
+Without `AICREDITS_API_KEY` the server answers `500` with `"error": "AICREDITS_API_KEY is not configured"` (plus `error_class` and `request_id`) and makes no model call.
 With a key, a request looks like this:
 
 ```bash
@@ -132,7 +132,7 @@ The paid live gate (`eval/live_gate.py`, 50 model calls per run, about ₹1.4 pe
 | [docs/observability.md](docs/observability.md) | Log fields, CloudWatch queries, cost of logging |
 | [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | Field-by-field errors and the two attacks, from the live run |
 | [docs/oidc-setup.md](docs/oidc-setup.md) | Setting up the keyless GitHub → AWS deploy |
-| [docs/video-plan.md](docs/video-plan.md) | Script and shot list for the walkthrough video (not recorded yet) |
+| [docs/video-plan.md](docs/video-plan.md) | Optional walkthrough video script (not recorded) |
 | [eval/BASELINE.md](eval/BASELINE.md), [eval/DATASET_CARD.md](eval/DATASET_CARD.md), [eval/SEMANTIC_EVALUATION.md](eval/SEMANTIC_EVALUATION.md) | Baseline numbers, dataset, why strict match under-counts free-text fields |
 
 ## Known limitations
@@ -142,7 +142,7 @@ The paid live gate (`eval/live_gate.py`, 50 model calls per run, about ₹1.4 pe
 3. **Defences on vs off**: the official 59.8% was measured with defences off; the service ships and is gated with defences on (60.2%). They are close but not the same setting.
 4. **Core pin**: the service uses core v1.0.0 (`7e24c95`); the 59.8% came from core eval v2 on later core code.
 5. **Daily cap is soft**: an in-memory counter per Lambda container, reset on cold starts. Not a hard global limit.
-6. **Upstream error text is returned to the caller** on a failed model call (`502 "Upstream extraction call failed: …"`). The logs keep only the error class. To be tightened in step 8.
+6. **Error responses are generic** (fixed in step 8): a failed model call returns `502` with a fixed message, the error class and the request id, never the provider's own text.
 7. **Deploys are manual until the OIDC role exists.** The deploy workflow skips safely without it.
 
 ## License
