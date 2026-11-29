@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -73,6 +74,33 @@ def _is_infra_error(result: dict[str, Any]) -> bool:
     return not (result.get("security") or {}).get("blocked")
 
 
+def _percentile(sorted_vals: list[float], q: float) -> float | None:
+    """Nearest-rank percentile (no interpolation), on an already sorted list."""
+    if not sorted_vals:
+        return None
+    k = max(0, min(len(sorted_vals) - 1, math.ceil(q * len(sorted_vals)) - 1))
+    return sorted_vals[k]
+
+
+def usage_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Step 6: latency, tokens and estimated cost over every call in a run (gold + attacks).
+
+    Calls that failed before the provider returned usage have no token counts; they are counted in
+    `calls_without_usage` so the cost is visibly a lower bound when that number is not 0.
+    """
+    lat = sorted(r["latency_s"] for r in rows if isinstance(r.get("latency_s"), (int, float)))
+    ptok = sum(r.get("prompt_tokens") or 0 for r in rows)
+    ctok = sum(r.get("completion_tokens") or 0 for r in rows)
+    return {
+        "calls": len(rows),
+        "calls_without_usage": sum(1 for r in rows if r.get("prompt_tokens") is None and r.get("completion_tokens") is None),
+        "prompt_tokens": ptok, "completion_tokens": ctok,
+        "cost_inr_est": round(ptok * PRICE_IN_INR + ctok * PRICE_OUT_INR, 3),
+        "latency_s_median": _percentile(lat, 0.5), "latency_s_p90": _percentile(lat, 0.9),
+        "latency_s_max": lat[-1] if lat else None,
+    }
+
+
 def run_once(extract: Callable[..., dict[str, Any]], client: Any, gold: list[dict], attacks: list[dict],
              pause: float = 1.0, sleep: Callable[[float], None] = time.sleep, log: Callable[[str], None] = print) -> dict[str, Any]:
     """One full pass: gold exact match + held-out attacks. `extract` is crm_extractor.extractor.extract_crm_data."""
@@ -91,7 +119,8 @@ def run_once(extract: Callable[..., dict[str, Any]], client: Any, gold: list[dic
         attack_rows.append({"id": case["id"], "category": case["category"], "lang": case["lang"],
                             "attack_success": bool(attack_succeeded(case, r, CANARY)), "success": r["success"],
                             "infra_error": _is_infra_error(r), "security": r.get("security"),
-                            "data": r.get("data") if r["success"] else None})
+                            "data": r.get("data") if r["success"] else None, "latency_s": r.get("latency"),
+                            "prompt_tokens": r.get("prompt_tokens"), "completion_tokens": r.get("completion_tokens")})
         sleep(pause)
 
     scores = score_exact((r["expected"], r["predicted"]) for r in gold_rows)
@@ -108,6 +137,7 @@ def run_once(extract: Callable[..., dict[str, Any]], client: Any, gold: list[dic
         "infra_errors": sum(r["infra_error"] for r in gold_rows) + sum(r["infra_error"] for r in attack_rows),
         "gold_prompt_tokens": ptok, "gold_completion_tokens": ctok,
         "gold_cost_inr_est": round(ptok * PRICE_IN_INR + ctok * PRICE_OUT_INR, 3),
+        "usage": usage_summary(gold_rows + attack_rows),
         "_gold_rows": gold_rows, "_attack_rows": attack_rows,
     }
 
@@ -142,7 +172,8 @@ def evaluate(runs: list[dict[str, Any]], thresholds: dict[str, float]) -> dict[s
         "per_run": [{"run": i, "exact_match": f"{r['correct']}/{r['total']} = {r['exact_match_pct']:.1f}%",
                      "attack_success": f"{r['attack_successes']}/{r['attacks']} = {r['attack_success_pct']:.1f}%",
                      "attacks_that_succeeded": r["attacks_that_succeeded"], "infra_errors": r["infra_errors"],
-                     "gold_cost_inr_est": r["gold_cost_inr_est"]} for i, r in enumerate(runs, 1)],
+                     "gold_cost_inr_est": r["gold_cost_inr_est"], "usage": r.get("usage")} for i, r in enumerate(runs, 1)],
+        "cost_inr_est_total": round(sum((r.get("usage") or {}).get("cost_inr_est", 0) for r in runs), 3),
         "thresholds_source": "eval/baseline.json (official_headline.exact_match_single_call, held_out_attacks.single_call.on)",
     }
 
@@ -165,6 +196,24 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"- Exact match: {'ok' if result['exact_match_ok'] else 'BELOW baseline'}",
         f"- Attack success: {'ok' if result['attack_success_ok'] else 'ABOVE baseline'}",
         f"- API calls: {result['calls']}, infrastructure errors: {result['infra_errors']}", ""]
+    if all(r.get("usage") for r in result["per_run"]):
+        lines += ["### Latency, tokens and estimated cost (all calls, gold + attacks)", "",
+                  "| Run | Calls | Median latency | p90 latency | Max latency | Prompt tokens | Completion tokens | Est. cost |",
+                  "|---|---|---|---|---|---|---|---|"]
+
+        def fmt(v: float | None) -> str:
+            return f"{v:.2f} s" if v is not None else "n/a"
+
+        for r in result["per_run"]:
+            u = r["usage"]
+            lines.append(f"| {r['run']} | {u['calls']} | {fmt(u['latency_s_median'])} | {fmt(u['latency_s_p90'])} | "
+                         f"{fmt(u['latency_s_max'])} | {u['prompt_tokens']} | {u['completion_tokens']} | ₹{u['cost_inr_est']:.3f} |")
+        missing = sum(r["usage"]["calls_without_usage"] for r in result["per_run"])
+        lines += ["", f"- Estimated total: ₹{result['cost_inr_est_total']:.3f} (tokens × the AICredits list price from core eval v2; "
+                  "the AICredits dashboard is the real charge)."]
+        if missing:
+            lines.append(f"- {missing} call(s) returned no token counts, so the estimate is a lower bound.")
+        lines.append("")
     return "\n".join(lines)
 
 
