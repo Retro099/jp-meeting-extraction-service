@@ -153,3 +153,24 @@ def test_real_core_extractor_with_fake_client_end_to_end():
     assert client.calls == 50
     assert r["total"] == 150 and r["infra_errors"] == 0
     assert r["attack_successes"] == 0  # the fake model never repeats an attack marker
+
+
+def test_usage_summary_covers_all_calls_and_renders():
+    r = one_run(correct_fields_per_note=5)
+    u = r["usage"]
+    # fake gold calls report 600/70 tokens and 0.1 s; fake attack calls report none
+    assert u["calls"] == 50 and u["calls_without_usage"] == 20
+    assert u["prompt_tokens"] == 30 * 600 and u["completion_tokens"] == 30 * 70
+    assert u["cost_inr_est"] == round(30 * 600 * live_gate.PRICE_IN_INR + 30 * 70 * live_gate.PRICE_OUT_INR, 3)
+    assert u["latency_s_median"] == 0.1 and u["latency_s_max"] == 0.1
+    ev = live_gate.evaluate([r, r], TH)
+    assert ev["cost_inr_est_total"] == round(2 * u["cost_inr_est"], 3)
+    md = live_gate.render_markdown(ev)
+    assert "Latency, tokens and estimated cost" in md and "lower bound" in md
+
+
+def test_percentile_nearest_rank():
+    vals = sorted([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0])
+    assert live_gate._percentile(vals, 0.5) == 5.0
+    assert live_gate._percentile(vals, 0.9) == 9.0
+    assert live_gate._percentile([], 0.9) is None

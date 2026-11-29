@@ -10,19 +10,18 @@ from __future__ import annotations
 import base64
 import hmac
 import json
-import logging
 import os
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Callable
 
+from jp_extraction_service import telemetry
+
 MAX_NOTE_CHARS = 4000
 DEFAULT_DAILY_CAP = 50
 CRM_FIELDS = ["会社名", "相手", "次アクション", "期限", "リスク"]
 NOT_FOUND = "未検出"
-
-logger = logging.getLogger("jp_extraction_service")
 
 _daily_lock = threading.Lock()
 _daily_state: dict[str, Any] = {"date": "", "count": 0}
@@ -101,19 +100,6 @@ def _response(status_code: int, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _calculate_estimated_cost(prompt_tokens: int | None, completion_tokens: int | None) -> tuple[float, float]:
-    """Estimate Qwen 2.5 72B inference cost in USD and INR.
-
-    Rates: $0.0004 / 1k prompt tokens, $0.0012 / 1k completion tokens.
-    Exchange rate: ~85.0 INR/USD.
-    """
-    pt = prompt_tokens or 0
-    ct = completion_tokens or 0
-    usd = (pt * 0.0004 / 1000.0) + (ct * 0.0012 / 1000.0)
-    inr = usd * 85.0
-    return round(usd, 6), round(inr, 4)
-
-
 def _check_auth(event: dict[str, Any] | None) -> tuple[bool, str | None]:
     """Verify API key authentication if EXTRACTION_API_KEY is configured.
 
@@ -183,6 +169,15 @@ def _parse_event_payload(event: dict[str, Any] | str | None) -> tuple[dict[str, 
     return event, None
 
 
+def _model_name() -> str | None:
+    try:
+        from crm_extractor.prompts import MODEL_NAME
+
+        return str(MODEL_NAME)
+    except ImportError:
+        return None
+
+
 def handle_extract(
     event: dict[str, Any] | str | None,
     context: Any = None,
@@ -190,9 +185,30 @@ def handle_extract(
     client: Any = None,
     extractor_fn: Callable[[Any, str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Process a single meeting-note extraction request and return an HTTP-style response dict."""
-    del context  # unused in Step 3 local handler; reserved for Step 4 Lambda signature
+    """Process a single meeting-note extraction request and return an HTTP-style response dict.
 
+    Every call writes exactly one structured log line (see telemetry.py), whatever the outcome.
+    """
+    log = telemetry.RequestLog(event, context)
+    try:
+        response, outcome, err = _handle(event, client=client, extractor_fn=extractor_fn, log=log)
+    except Exception as exc:  # never let an unexpected error skip the log line or leak a trace
+        log.emit(500, telemetry.UPSTREAM_ERROR, exc)
+        response = _response(500, {"ok": False, "error": "Internal error.", "request_id": log.request_id})
+        response["headers"]["X-Request-Id"] = log.request_id
+        return response
+    log.emit(response["statusCode"], outcome, err)
+    response["headers"]["X-Request-Id"] = log.request_id
+    return response
+
+
+def _handle(
+    event: dict[str, Any] | str | None,
+    *,
+    client: Any,
+    extractor_fn: Callable[[Any, str], dict[str, Any]] | None,
+    log: telemetry.RequestLog,
+) -> tuple[dict[str, Any], str, Any]:
     if isinstance(event, dict):
         method = str(
             event.get("httpMethod")
@@ -200,107 +216,102 @@ def handle_extract(
             or "POST"
         ).upper()
         path = str(event.get("path") or event.get("rawPath") or "/extract")
+        log.set(method=method, path=path[:64])
         if method == "GET" and path.rstrip("/") in {"", "/health", "/healthz"}:
-            return _response(
-                200,
-                {
-                    "status": "ok",
-                    "version": "0.0.1",
-                    "defenses_enabled": _default_defenses_enabled(),
-                },
-            )
+            defenses = _default_defenses_enabled()
+            log.set(defenses_enabled=defenses)
+            return _response(200, {"status": "ok", "version": "0.0.1", "defenses_enabled": defenses}), telemetry.HEALTH, None
         if method not in {"POST"}:
-            return _response(405, {"ok": False, "error": f"Method {method} not allowed."})
+            return _response(405, {"ok": False, "error": f"Method {method} not allowed."}), telemetry.METHOD_NOT_ALLOWED, None
 
         is_auth, auth_err = _check_auth(event)
         if not is_auth:
-            return _response(401, {"ok": False, "error": auth_err or "Unauthorized."})
+            return _response(401, {"ok": False, "error": auth_err or "Unauthorized."}), telemetry.UNAUTHORIZED, None
+    else:
+        log.set(method="INVOKE", path="/extract")
 
     payload, err = _parse_event_payload(event)
     if err is not None or payload is None:
-        return _response(400, {"ok": False, "error": err or "Invalid request payload."})
+        return _response(400, {"ok": False, "error": err or "Invalid request payload."}), telemetry.BAD_REQUEST, None
 
     note = payload.get("note")
     if not isinstance(note, str) or not note.strip():
-        return _response(400, {"ok": False, "error": "Field 'note' must be a non-empty string."})
+        return _response(400, {"ok": False, "error": "Field 'note' must be a non-empty string."}), telemetry.BAD_REQUEST, None
+    log.set(note_chars=len(note))
 
     if len(note) > MAX_NOTE_CHARS:
-        return _response(
-            400,
-            {"ok": False, "error": f"Field 'note' exceeds maximum length of {MAX_NOTE_CHARS} characters."},
+        return (
+            _response(400, {"ok": False, "error": f"Field 'note' exceeds maximum length of {MAX_NOTE_CHARS} characters."}),
+            telemetry.BAD_REQUEST,
+            None,
         )
+
+    defenses = _default_defenses_enabled()
+    log.set(defenses_enabled=defenses)
 
     if extractor_fn is None:
         try:
             extractor_fn = _get_default_extractor()
         except Exception as exc:
-            return _response(500, {"ok": False, "error": f"Core extractor unavailable: {exc}"})
+            return _response(500, {"ok": False, "error": f"Core extractor unavailable: {exc}"}), telemetry.CONFIG_ERROR, exc
 
     if client is None:
         try:
             client = _build_default_client()
         except Exception as exc:
-            return _response(500, {"ok": False, "error": str(exc)})
+            return _response(500, {"ok": False, "error": str(exc)}), telemetry.CONFIG_ERROR, exc
 
     allowed, _, cap = _consume_daily_slot()
     if not allowed:
-        return _response(
-            429,
-            {
-                "ok": False,
-                "error": f"Daily demo request cap reached ({cap}/day soft per-container limit).",
-            },
+        return (
+            _response(429, {"ok": False, "error": f"Daily demo request cap reached ({cap}/day soft per-container limit)."}),
+            telemetry.RATE_LIMITED,
+            None,
         )
 
+    model = _model_name()
     try:
         result = extractor_fn(client, note)
     except Exception as exc:
-        return _response(502, {"ok": False, "error": f"Upstream extraction call failed: {exc}"})
+        log.set(model=model)
+        return _response(502, {"ok": False, "error": f"Upstream extraction call failed: {exc}"}), telemetry.UPSTREAM_ERROR, exc
+
+    log.set_model_result(result, model)
 
     if not isinstance(result, dict) or not result.get("success"):
         err_msg = result.get("error") if isinstance(result, dict) else None
-        return _response(
-            502,
-            {"ok": False, "error": str(err_msg or "Extraction failed.")},
-        )
+        blocked = isinstance(result, dict) and bool((result.get("security") or {}).get("blocked"))
+        outcome = telemetry.BLOCKED if blocked else telemetry.EXTRACTION_FAILED
+        failure = result if isinstance(result, dict) else {}
+        return _response(502, {"ok": False, "error": str(err_msg or "Extraction failed.")}), outcome, failure
 
     raw_data = result.get("data")
     if not isinstance(raw_data, dict):
         raw_data = {}
     fields = {field: str(raw_data.get(field, NOT_FOUND)) for field in CRM_FIELDS}
 
-    prompt_tokens = result.get("prompt_tokens")
-    completion_tokens = result.get("completion_tokens")
-    latency_s = result.get("latency")
-    est_usd, est_inr = _calculate_estimated_cost(prompt_tokens, completion_tokens)
-
-    log_entry = {
-        "event": "extraction_complete",
-        "status": 200,
-        "latency_s": latency_s,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "total_tokens": (prompt_tokens or 0) + (completion_tokens or 0),
-        "estimated_cost_usd": est_usd,
-        "estimated_cost_inr": est_inr,
-        "defenses_enabled": _default_defenses_enabled(),
-    }
-    logger.info(json.dumps(log_entry, ensure_ascii=False))
-
-    return _response(
-        200,
-        {
-            "ok": True,
-            "data": fields,
-            "meta": {
-                "defenses_enabled": _default_defenses_enabled(),
-                "latency_s": latency_s,
-                "prompt_tokens": prompt_tokens,
-                "completion_tokens": completion_tokens,
-                "estimated_cost_usd": est_usd,
-                "estimated_cost_inr": est_inr,
+    rec = log.fields
+    return (
+        _response(
+            200,
+            {
+                "ok": True,
+                "data": fields,
+                "meta": {
+                    "request_id": log.request_id,
+                    "defenses_enabled": defenses,
+                    "model": model,
+                    "latency_s": result.get("latency"),
+                    "model_latency_ms": rec["model_latency_ms"],
+                    "prompt_tokens": rec["prompt_tokens"],
+                    "completion_tokens": rec["completion_tokens"],
+                    "total_tokens": rec["total_tokens"],
+                    "estimated_cost_inr": rec["estimated_cost_inr"],
+                },
             },
-        },
+        ),
+        telemetry.OK,
+        None,
     )
 
 

@@ -108,10 +108,11 @@ The entry point `handle_extract(event, context)` directly accepts AWS API Gatewa
 
 ---
 
-## 5. Observability & Logging Strategy
-Every extraction response returns operational metadata:
-- `latency_s`: Round-trip upstream inference time in seconds.
-- `prompt_tokens`: Input token count for prompt and notes.
-- `completion_tokens`: Output token count.
-- `defenses_enabled`: Boolean flag indicating active security posture.
-- Estimated per-call cost logged internally based on Qwen 2.5 72B token rates (~$0.00026 / note).
+## 5. Observability & Logging Strategy (Step 6)
+- Every request (success, rejection or failure) writes **one JSON line to stdout**; Lambda sends it to CloudWatch Logs
+  (`/aws/lambda/jp-meeting-extraction-service`, 7-day retention). No extra AWS resources.
+- Fields: `request_id` (Lambda `aws_request_id`), `status`, `outcome`, `error_class`, `latency_ms` (whole request),
+  `model_latency_ms` (model call), `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `estimated_cost_inr`,
+  `defenses_enabled`, `note_chars`, `cold_start`. Never the note, extracted values, headers, keys or upstream error messages.
+- The success response `meta` carries the same request id, latency, tokens and cost; every response has an `X-Request-Id` header.
+- Cost is an estimate: tokens × the AICredits list price used in core eval v2. Details and CloudWatch queries: [`observability.md`](observability.md).
