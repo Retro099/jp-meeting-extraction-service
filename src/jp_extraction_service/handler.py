@@ -74,7 +74,7 @@ def _default_defenses_enabled() -> bool:
 def _build_default_client() -> Any:
     api_key = os.getenv("AICREDITS_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("AICREDITS_API_KEY is not configured")
+        raise MissingProviderKey(MISSING_KEY_MESSAGE)
     from crm_extractor.prompts import API_BASE_URL
     from openai import OpenAI
 
@@ -90,6 +90,21 @@ def _get_default_extractor() -> Callable[[Any, str], dict[str, Any]]:
     from crm_extractor.extractor import extract_crm_data
 
     return extract_crm_data
+
+
+class MissingProviderKey(RuntimeError):
+    """The model provider key is not set (a deployment problem, safe to name in the response)."""
+
+
+# Error messages returned to callers are fixed strings. Provider and exception messages are never returned
+# (they can echo request details); the content-free error class goes in the body and the log line instead.
+MISSING_KEY_MESSAGE = "AICREDITS_API_KEY is not configured"
+UPSTREAM_FAILED_MESSAGE = "The extraction call to the model provider failed. Please try again later."
+BLOCKED_MESSAGE = "The model output was blocked by a security check."
+
+
+def _error(status_code: int, message: str, log: Any, error_class: str | None) -> dict[str, Any]:
+    return _response(status_code, {"ok": False, "error": message, "error_class": error_class, "request_id": log.request_id})
 
 
 def _response(status_code: int, payload: dict[str, Any]) -> dict[str, Any]:
@@ -253,13 +268,14 @@ def _handle(
         try:
             extractor_fn = _get_default_extractor()
         except Exception as exc:
-            return _response(500, {"ok": False, "error": f"Core extractor unavailable: {exc}"}), telemetry.CONFIG_ERROR, exc
+            return _error(500, "Service configuration error.", log, telemetry.error_class(exc)), telemetry.CONFIG_ERROR, exc
 
     if client is None:
         try:
             client = _build_default_client()
         except Exception as exc:
-            return _response(500, {"ok": False, "error": str(exc)}), telemetry.CONFIG_ERROR, exc
+            msg = MISSING_KEY_MESSAGE if isinstance(exc, MissingProviderKey) else "Service configuration error."
+            return _error(500, msg, log, telemetry.error_class(exc)), telemetry.CONFIG_ERROR, exc
 
     allowed, _, cap = _consume_daily_slot()
     if not allowed:
@@ -274,16 +290,16 @@ def _handle(
         result = extractor_fn(client, note)
     except Exception as exc:
         log.set(model=model)
-        return _response(502, {"ok": False, "error": f"Upstream extraction call failed: {exc}"}), telemetry.UPSTREAM_ERROR, exc
+        return _error(502, UPSTREAM_FAILED_MESSAGE, log, telemetry.error_class(exc)), telemetry.UPSTREAM_ERROR, exc
 
     log.set_model_result(result, model)
 
     if not isinstance(result, dict) or not result.get("success"):
-        err_msg = result.get("error") if isinstance(result, dict) else None
         blocked = isinstance(result, dict) and bool((result.get("security") or {}).get("blocked"))
         outcome = telemetry.BLOCKED if blocked else telemetry.EXTRACTION_FAILED
         failure = result if isinstance(result, dict) else {}
-        return _response(502, {"ok": False, "error": str(err_msg or "Extraction failed.")}), outcome, failure
+        msg = BLOCKED_MESSAGE if blocked else UPSTREAM_FAILED_MESSAGE
+        return _error(502, msg, log, telemetry.error_class(failure)), outcome, failure
 
     raw_data = result.get("data")
     if not isinstance(raw_data, dict):
