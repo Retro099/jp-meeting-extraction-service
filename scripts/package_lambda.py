@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST_DIR = ROOT / "dist"
 STAGE_DIR = ROOT / "build" / "lambda_stage"
 ZIP_PATH = DIST_DIR / "lambda_deploy.zip"
-CORE_REQ = "jp-meeting-to-crm-fields @ git+https://github.com/Retro099/jp-meeting-to-crm-fields@7e24c95524d1387f7143628ef5bc0d61a06e7890"
+CORE_REQ = "jp-meeting-to-crm-fields @ git+https://github.com/Retro099/jp-meeting-to-crm-fields@65cf63b43bb06e2b487d493981a15837d0c04fab"
 
 
 def _run(cmd: list[str]) -> None:

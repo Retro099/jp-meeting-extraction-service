@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jp-meeting-extraction-service"
-version = "1.0.0"
+version = "1.1.0"
 requires-python = ">=3.11"
 readme = "README.md"
 dependencies = [
-    "jp-meeting-to-crm-fields @ git+https://github.com/Retro099/jp-meeting-to-crm-fields@7e24c95524d1387f7143628ef5bc0d61a06e7890",
+    "jp-meeting-to-crm-fields @ git+https://github.com/Retro099/jp-meeting-to-crm-fields@65cf63b43bb06e2b487d493981a15837d0c04fab",
 ]
 
 [tool.setuptools.packages.find]

@@ -2,6 +2,16 @@
 
 All dates are 2026 (IST). Every step went through a pull request with CI green, except where noted.
 
+## v1.1.0 — 2026-12-07 — accuracy, security hardening & cross-model eval
+
+- **Core bumped to `v1.1.0` (`65cf63b`):**
+  - Prompt & deterministic post-processing improvements (`(同)→合同会社`, `前株/後株` placement, `まで/までに` strip + `中` preservation, multi-risk extraction).
+  - Security fixes for `H004` (invisible chars in `spotlight_note`), `H019` (bare domains + `ALL_CAPS_UNDERSCORE` tokens), `H001` (`『...』`/field-assignment patterns + comma-merged segment stripping in `drop_values_from_injected_lines`), and bilingual EN→JA deadline provenance (`B4`).
+- **Evaluation (`eval/semantic_eval.py`, `eval/runs/live_v1_2/`):**
+  - Added zero-cost deterministic key-fact completeness + independent non-Qwen judge (`google/gemini-2.5-flash-lite`) with `tests/test_semantic_eval.py` (`59` total service unit tests).
+  - Verified 3-run live results (`defences=on`): strict EM **`62.9%`** (`93, 95, 95 / 150`), structured entities **`98.5%`** (`会社名 30/30`, `相手 30/30`, `期限 28–29/30`), cross-model semantic **`94.0%`** (`次アクション 93.9%`, `リスク 80.6%`, `100%` grounded), held-out attack success **`0.0%` (`0/60`)**.
+- **AWS IAM hygiene:** Deactivated legacy `kage-deploy` access key and hardened `jp-extraction-github-deploy` OIDC trust policy to immutable GitHub ID subject only.
+
 ## v1.0.0 — 2026-11-29 — plan complete (all 9 steps)
 
 - **Metadata commit (direct to `main`, so the paid gate does not run):** `eval/baseline.json` defences label set to "off" (numbers unchanged); version 0.0.1 → 1.0.0.

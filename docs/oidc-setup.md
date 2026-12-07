@@ -51,8 +51,7 @@ Save as `trust-policy.json`:
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
           "token.actions.githubusercontent.com:sub": [
-            "repo:Retro099@106903163/jp-meeting-extraction-service@1445365509:ref:refs/heads/main",
-            "repo:Retro099/jp-meeting-extraction-service:ref:refs/heads/main"
+            "repo:Retro099@106903163/jp-meeting-extraction-service@1445365509:ref:refs/heads/main"
           ]
         }
       }
@@ -76,8 +75,7 @@ The first deploy on 2026-11-29 failed with `Not authorized to perform sts:Assume
 the plain-name form. The policy now lists both forms; each is pinned to this one repo and `refs/heads/main`.
 
 The ID form is the one that matters: the IDs are never reused, so a trust policy on the ID form stays tied to this repository even if a
-name is renamed or recycled. The plain-name entry is kept only as a fallback. **Hardening option (not done yet):** remove the plain-name
-entry so only the ID form is trusted, which closes the name-reuse gap the immutable format was introduced for.
+name is renamed or recycled. **Hardening completed (2026-12-07):** removed the plain-name fallback entry so only the immutable ID form is trusted.
 To see the exact subject a workflow sends, read the error in the "Configure AWS credentials" step of a failed run.
 
 ## 3. Give the role only what the deploy needs
@@ -133,10 +131,10 @@ Common errors:
 - `AccessDenied` on `UpdateFunctionCode`: the Resource ARN in step 3 has a typo or the wrong region/function name.
 - `Could not load credentials`: the workflow lacks `permissions: id-token: write` (already set in `deploy.yml`).
 
-## 6. Remove the old long-lived key (the whole point)
+## 6. Remove the old long-lived key (done 2026-12-07)
 
-Once one OIDC deploy has worked: IAM > Users > `kage-deploy` > Security credentials > make the access key **Inactive**, then delete it after a day or two if nothing breaks.
-Keep the user's console/MFA decision separate; the requirement here is that no AWS access key sits on any PC or in GitHub.
+Once OIDC deploys worked, `kage-deploy` (`kage-deploy-pc`) was deactivated (**Inactive**) in IAM > Users > `kage-deploy` > Security credentials on 2026-12-07.
+Keep the user's console/MFA decision separate; the requirement here is that no active AWS access key sits on any PC or in GitHub.
 
 ## Notes
 - The live eval workflow (`live-eval.yml`) does **not** use AWS. It only needs the GitHub secret `AICREDITS_API_KEY`.

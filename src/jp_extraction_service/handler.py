@@ -1,6 +1,6 @@
 """Step 3: Local API handler and HTTP server for Japanese meeting-notes extraction.
 
-Reuses the pinned core package (crm_extractor from jp-meeting-to-crm-fields v1.0.0)
+Reuses the pinned core package (crm_extractor from jp-meeting-to-crm-fields v1.1.0)
 without rewriting prompts, extraction calls, or prompt-injection defenses.
 Compatible with local dict/JSON invocations, local HTTP testing, and AWS Lambda events (Step 4).
 """
@@ -235,7 +235,7 @@ def _handle(
         if method == "GET" and path.rstrip("/") in {"", "/health", "/healthz"}:
             defenses = _default_defenses_enabled()
             log.set(defenses_enabled=defenses)
-            return _response(200, {"status": "ok", "version": "1.0.0", "defenses_enabled": defenses}), telemetry.HEALTH, None
+            return _response(200, {"status": "ok", "version": "1.1.0", "defenses_enabled": defenses}), telemetry.HEALTH, None
         if method not in {"POST"}:
             return _response(405, {"ok": False, "error": f"Method {method} not allowed."}), telemetry.METHOD_NOT_ALLOWED, None
 
