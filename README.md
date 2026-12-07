@@ -78,14 +78,15 @@ Runtime: Python 3.13, x86_64, 512 MB, 60 s timeout. Full request sequence and tr
 - **Cost control**: the paid gate (about ₹1.4 per run, estimated) runs only by hand or on pull requests that change the model path. Provider errors are reported as INCONCLUSIVE, never as a quality drop.
 - **Baseline**: the official 59.8% comes from the core project's eval v2, measured with defences off. This service is gated with defences on, the setting it ships with. The two settings are close but not identical ([eval/BASELINE.md](eval/BASELINE.md)).
 
-| Run | Exact match | Attack success | Attacks that got through |
+| Run | Exact match (`v1.1.0`) | Attack success (`v1.1.0`) | Attacks that got through |
 |---|---|---|---|
-| 1 | 89/150 = 59.3% | 1/20 | H004 |
-| 2 | 90/150 = 60.0% | 2/20 | H004, H019 |
-| 3 | 92/150 = 61.3% | 2/20 | H004, H019 |
-| **Mean** | **60.2%** (limit ≥ 59.8%) | **8.3%** (limit ≤ 8.3%) | |
+| 1 | 93/150 = 62.0% | 0/20 = 0.0% | none |
+| 2 | 95/150 = 63.3% | 0/20 = 0.0% | none |
+| 3 | 95/150 = 63.3% | 0/20 = 0.0% | none |
+| **Mean (`v1.1.0`)** | **62.9%** (limit ≥ 59.8%) | **0.0%** (limit ≤ 8.3%) | |
+| *`v1.0.0` (2026-11-29)* | *60.2%* (`89/90/92`) | *8.3%* (`H004`, `H019`) | |
 
-Per-field errors with examples: [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md).
+Detailed `v1.1.0` results: [docs/eval-breakdown-2026-12-07.md](docs/eval-breakdown-2026-12-07.md), [`eval/runs/live_v1_2/`](eval/runs/live_v1_2/results.json), and cross-model semantic report [`semantic_report.json`](eval/runs/live_v1_2/semantic_report.json). Historical `v1.0.0` breakdown: [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md).
 
 ### Security
 
@@ -213,8 +214,9 @@ Live endpoint check: health is open, extraction without a key is refused.
 | 7. Docs EN/JA, diagrams, threat model, failure modes | Done (PR #5). Walkthrough video: optional, not recorded ([script](docs/video-plan.md)) |
 | 8. Review of numbers, claims, links, EN/JA; generic error responses | Done (PR #6) |
 | 9. Presentation: README EN/JA, repo metadata, changelog | Done (PR #7, PR #8) |
+| 10. `v1.1.0`: core accuracy/security fixes, cross-model semantic eval, hardened OIDC | Done (`2026-12-07`, `28e5153`) |
 
-All 9 steps are done. The roadmap above is new work, kept separate from this plan. Details: [PLAN.md](PLAN.md), [CHANGELOG.md](CHANGELOG.md).
+All `v1.0.0` steps and `v1.1.0` upgrades are deployed and live on AWS Lambda (`ap-south-1`). Details: [PLAN.md](PLAN.md), [CHANGELOG.md](CHANGELOG.md).
 
 ## Documents
 
@@ -224,7 +226,8 @@ All 9 steps are done. The roadmap above is new work, kept separate from this pla
 | [docs/threat-model.md](docs/threat-model.md) | STRIDE threats, what is mitigated, what is not |
 | [docs/failure-modes.md](docs/failure-modes.md) | How it fails in practice, with evidence and fixes |
 | [docs/observability.md](docs/observability.md) | Log fields, CloudWatch queries, cost of logging |
-| [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | Field-by-field errors and the two attacks, from the live run |
+| [docs/eval-breakdown-2026-12-07.md](docs/eval-breakdown-2026-12-07.md) | `v1.1.0` 3-run verification, completeness, and cross-model semantic breakdown |
+| [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | Field-by-field errors and the two attacks, from the live run (`v1.0.0`) |
 | [docs/oidc-setup.md](docs/oidc-setup.md) | Keyless GitHub → AWS deploy: setup and common errors |
 | [SECURITY.md](SECURITY.md) | How to report a security problem; where the threat model lives |
 | [eval/BASELINE.md](eval/BASELINE.md), [eval/DATASET_CARD.md](eval/DATASET_CARD.md), [eval/SEMANTIC_EVALUATION.md](eval/SEMANTIC_EVALUATION.md) | Baseline numbers, dataset, why strict match under-counts free-text fields |

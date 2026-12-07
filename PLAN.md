@@ -23,7 +23,12 @@ One project, two links: core (evaluation and defences, https://github.com/Retro0
 - 20 held-out attacks, defences off -> on: 30% -> 8.3% (single call), 30% -> 10% (agent)
 - Estimated cost: about Rs 0.022 per note
 
-## Status: all 9 steps done (2026-11-29)
+## Status: all 9 steps done (2026-11-29) + `v1.1.0` Shipped (2026-12-07)
+
+### `v1.1.0` Release Addendum (2026-12-07)
+- Core upgraded & pinned to `v1.1.0` (`65cf63b`): `(同)→合同会社` & `前株/後株` order, `まで/までに` strip + `中` preservation, multi-risk prompt, `H004` invisible-char stripping, `H019` shell/domain/control-token checks, `H001` comma-merged injection stripping, EN→JA deadline provenance (`B4`).
+- 3-run verification (`eval/runs/live_v1_2/`): strict EM **`62.9%`** (`93/95/95`), structured entities **`98.5%`** (`会社名 30/30`, `相手 30/30`, `期限 28–29/30`), cross-model semantic (`google/gemini-2.5-flash-lite`) **`94.0%`** (`次アクション 93.9%`, `リスク 80.6%`, `100%` grounded), held-out attack success **`0.0%` (`0/60`)**.
+- IAM & deploy hygiene completed (2026-12-07): `kage-deploy` access key deactivated (`Inactive`); `jp-extraction-github-deploy` trust policy hardened to immutable `@106903163` ID only; OIDC auto-deploy + live `/health` + live `/extract` + CloudWatch structured logs verified.
 
 ## Targets (status 2026-11-29)
 - Public URL with API key auth and soft daily cap: done. Hard throttle and AWS budget alert: not in this repo.

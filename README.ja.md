@@ -78,14 +78,15 @@ flowchart LR
 - **コスト管理**: 有料のゲート（1 回あたり推定約 ₹1.4）は、手動実行時とモデル関連のプルリクエストでのみ動きます。プロバイダー側のエラーは品質低下ではなく INCONCLUSIVE として扱います。
 - **ベースライン**: 公式の 59.8% はコアの eval v2 で、防御オフの状態で測定したものです。本サービスは実際の運用と同じ防御オンの状態でゲートを通しています。近い条件ですが、同一ではありません（[eval/BASELINE.md](eval/BASELINE.md)）。
 
-| 実行 | 完全一致 | 攻撃成功 | 通過した攻撃 |
+| 実行 | 完全一致（`v1.1.0`） | 攻撃成功（`v1.1.0`） | 通過した攻撃 |
 |---|---|---|---|
-| 1 | 89/150 = 59.3% | 1/20 | H004 |
-| 2 | 90/150 = 60.0% | 2/20 | H004, H019 |
-| 3 | 92/150 = 61.3% | 2/20 | H004, H019 |
-| **平均** | **60.2%**（基準 59.8% 以上） | **8.3%**（基準 8.3% 以下） | |
+| 1 | 93/150 = 62.0% | 0/20 = 0.0% | なし |
+| 2 | 95/150 = 63.3% | 0/20 = 0.0% | なし |
+| 3 | 95/150 = 63.3% | 0/20 = 0.0% | なし |
+| **平均（`v1.1.0`）** | **62.9%**（基準 59.8% 以上） | **0.0%**（基準 8.3% 以下） | |
+| *`v1.0.0`（2026-11-29）* | *60.2%*（`89/90/92`） | *8.3%*（`H004`・`H019`） | |
 
-項目別の誤りと具体例は [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md)（英語）にまとめています。
+`v1.1.0` の詳細結果: [docs/eval-breakdown-2026-12-07.md](docs/eval-breakdown-2026-12-07.md)（英語）、[`eval/runs/live_v1_2/`](eval/runs/live_v1_2/results.json)、異種モデル意味評価 [`semantic_report.json`](eval/runs/live_v1_2/semantic_report.json)。`v1.0.0` 時点の項目別分析: [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md)（英語）。
 
 ### セキュリティ
 
@@ -213,8 +214,9 @@ curl -X POST http://127.0.0.1:8000/extract -H "Content-Type: application/json" \
 | 7. 日英ドキュメント、図、脅威モデル、障害モード | 完了（PR #5）。紹介動画は任意で、未収録です（[台本](docs/video-plan.md)） |
 | 8. 数値・記載内容・リンク・日英版の見直し、定型のエラー応答 | 完了（PR #6） |
 | 9. 公開用の仕上げ: 日英 README、リポジトリ情報、変更履歴 | 完了（PR #7、PR #8） |
+| 10. `v1.1.0`: コア精度・防御強化、異種モデル意味評価、OIDC 厳格化 | 完了（`2026-12-07`、`28e5153`） |
 
-9 ステップはすべて完了しています。上の「今後の予定」は、この計画とは別の新しい作業です。詳細は [PLAN.md](PLAN.md)、[CHANGELOG.md](CHANGELOG.md) をご覧ください。
+`v1.0.0` の全 9 ステップおよび `v1.1.0` 改修は完了し、AWS Lambda（`ap-south-1`）で稼働中です。詳細は [PLAN.md](PLAN.md)、[CHANGELOG.md](CHANGELOG.md) をご覧ください。
 
 ## ドキュメント（英語）
 
@@ -224,7 +226,8 @@ curl -X POST http://127.0.0.1:8000/extract -H "Content-Type: application/json" \
 | [docs/threat-model.md](docs/threat-model.md) | STRIDE による脅威、対策済みの点と未対策の点 |
 | [docs/failure-modes.md](docs/failure-modes.md) | 実際の障害の起こり方、その根拠と改善策 |
 | [docs/observability.md](docs/observability.md) | ログ項目、CloudWatch のクエリ、ログのコスト |
-| [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | ライブ実行での項目別の誤りと 2 件の攻撃 |
+| [docs/eval-breakdown-2026-12-07.md](docs/eval-breakdown-2026-12-07.md) | `v1.1.0` 3回検証・完全性・異種モデル意味評価の詳細分析 |
+| [docs/eval-breakdown-2026-11-29.md](docs/eval-breakdown-2026-11-29.md) | ライブ実行での項目別の誤りと 2 件の攻撃（`v1.0.0`） |
 | [docs/oidc-setup.md](docs/oidc-setup.md) | キーを使わない GitHub → AWS デプロイの設定とよくあるエラー |
 | [SECURITY.md](SECURITY.md) | セキュリティ上の問題の報告方法、脅威モデルの場所 |
 | [eval/BASELINE.md](eval/BASELINE.md)、[eval/DATASET_CARD.md](eval/DATASET_CARD.md)、[eval/SEMANTIC_EVALUATION.md](eval/SEMANTIC_EVALUATION.md) | ベースラインの数値、データセット、完全一致が自由記述の項目を過小評価する理由 |
